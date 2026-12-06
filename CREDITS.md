@@ -1,0 +1,15 @@
+# Credits and licensing
+
+TapeMyDesk is an independent source distribution maintained by rohitf1. Lain Bailey and the OBS Studio contributors created the underlying application. Stéphane Lepin, Kyle Manning and the obs-websocket contributors built the WebSocket server and protocol. TapeMyDesk is unaffiliated with the OBS Project. OBS and Open Broadcaster Software are names of the OBS Project.
+
+| Project | What TapeMyDesk uses | Source and attribution |
+| --- | --- | --- |
+| OBS Studio | Capture, rendering, compositing, encoding, recording, streaming and the Qt editor | [Exact revision](https://github.com/obsproject/obs-studio/tree/6b658101861d406e6e5c0e2d3c99fa094a0bfde4) · [Authors](https://github.com/obsproject/obs-studio/blob/6b658101861d406e6e5c0e2d3c99fa094a0bfde4/AUTHORS) · [License](https://github.com/obsproject/obs-studio/blob/6b658101861d406e6e5c0e2d3c99fa094a0bfde4/COPYING) |
+| obs-websocket | The WebSocket server, request dispatcher and published protocol. The bundled JSON catalog is copied from this revision. | [Exact revision](https://github.com/obsproject/obs-websocket/tree/e28f84975984340e84fc4879cfc05741cc0afde1) · [Protocol source](https://github.com/obsproject/obs-websocket/blob/e28f84975984340e84fc4879cfc05741cc0afde1/docs/generated/protocol.json) · [License](mcp/protocol/LICENSE) |
+| MCP TypeScript SDK, obs-websocket-js and Ajv | MCP transport, OBS WebSocket client and JSON Schema validation. npm installs the versions in the lockfile. Each project uses the MIT license. | [MCP SDK](https://github.com/modelcontextprotocol/typescript-sdk) · [obs-websocket-js](https://github.com/obs-websocket-community-projects/obs-websocket-js) · [Ajv](https://github.com/ajv-validator/ajv) |
+
+The monitor panels, multi-display recording workflow, pause checkpoints, native automation bridge, MCP bindings, packaging, documentation and cassette artwork are the TapeMyDesk additions. The dated patches identify modifications to the two pinned upstream projects. Codex assisted with implementation, tests, packaging and documentation. The screenshots render the actual AppKit controls from the native implementation.
+
+Earlier work also consulted four independently developed MCP projects as design references. Their authors deserve credit for their own implementations. [xDarkzx/OBS_MCP](https://github.com/xDarkzx/OBS_MCP) · [ironystock/agentic-obs](https://github.com/ironystock/agentic-obs) · [sbroenne/mcp-server-obs](https://github.com/sbroenne/mcp-server-obs) · [royshil/obs-mcp](https://github.com/royshil/obs-mcp)
+
+TapeMyDesk additions are distributed under the GNU General Public License, version 2 or, at your option, any later version, without warranty. The upstream source tree retains its authorship, copyright and license notices, including notices for separately licensed components. This repository distributes source, patches and build instructions. Anyone distributing a compiled derivative must also satisfy the corresponding-source terms of the applicable license. [GPL license text](LICENSE) · [OBS project branding and resource policy](https://obsproject.com/forum/threads/forum-resource-and-ip-policy.178569/)

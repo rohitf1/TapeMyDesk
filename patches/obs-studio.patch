@@ -1,0 +1,1627 @@
+diff --git a/cmake/macos/helpers.cmake b/cmake/macos/helpers.cmake
+index e7e64ef..d0250fb 100644
+--- a/cmake/macos/helpers.cmake
++++ b/cmake/macos/helpers.cmake
+@@ -1,3 +1,4 @@
++# Modified by the TapeMyDesk project, 2026-12-06.
+ # OBS CMake macOS helper functions module
+ 
+ include_guard(GLOBAL)
+@@ -40,10 +41,12 @@ function(set_target_properties_obs target)
+   # Target is a GUI or CLI application
+   if(target_type STREQUAL EXECUTABLE)
+     if(target STREQUAL obs-studio)
++      set(OBS_APP_BUNDLE_IDENTIFIER "io.github.rohitf1.tapemydesk" CACHE STRING "Bundle identifier for the OBS application")
++      set(OBS_APP_DISPLAY_NAME "TapeMyDesk" CACHE STRING "Display name for the OBS application")
+       set_target_properties(
+         ${target}
+         PROPERTIES
+-          OUTPUT_NAME OBS
++          OUTPUT_NAME TapeMyDesk
+           MACOSX_BUNDLE TRUE
+           MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/cmake/macos/Info.plist.in"
+           XCODE_EMBED_FRAMEWORKS_REMOVE_HEADERS_ON_COPY YES
+@@ -54,9 +57,9 @@ function(set_target_properties_obs target)
+ 
+       set_target_xcode_properties(
+         ${target}
+-        PROPERTIES PRODUCT_BUNDLE_IDENTIFIER com.obsproject.obs-studio
+-                   PRODUCT_NAME OBS
+-                   ASSETCATALOG_COMPILER_APPICON_NAME AppIcon
++        PROPERTIES PRODUCT_BUNDLE_IDENTIFIER "${OBS_APP_BUNDLE_IDENTIFIER}"
++                   PRODUCT_NAME TapeMyDesk
++                   ASSETCATALOG_COMPILER_APPICON_NAME TapeMyDesk
+                    CURRENT_PROJECT_VERSION ${OBS_BUILD_NUMBER}
+                    MARKETING_VERSION ${OBS_VERSION_CANONICAL}
+                    GENERATE_INFOPLIST_FILE YES
+@@ -64,12 +67,12 @@ function(set_target_properties_obs target)
+                    CLANG_ENABLE_OBJC_ARC YES
+                    SKIP_INSTALL NO
+                    INSTALL_PATH "$(LOCAL_APPS_DIR)"
+-                   INFOPLIST_KEY_CFBundleDisplayName "OBS Studio"
++                   INFOPLIST_KEY_CFBundleDisplayName "${OBS_APP_DISPLAY_NAME}"
+                    INFOPLIST_KEY_NSHumanReadableCopyright "(c) 2012-${CURRENT_YEAR} Lain Bailey"
+-                   INFOPLIST_KEY_NSCameraUsageDescription "OBS needs to access the camera to enable camera sources to work."
+-                   INFOPLIST_KEY_NSMicrophoneUsageDescription "OBS needs to access the microphone to enable audio input."
+-                   INFOPLIST_KEY_NSAppleEventsUsageDescription "OBS needs to access background events to enable hotkeys while not in focus."
+-                   INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription "A webpage in OBS Studio is trying to access Bluetooth. OBS Studio will never need access. We recommend denying this request."
++                   INFOPLIST_KEY_NSCameraUsageDescription "TapeMyDesk needs to access the camera to enable camera sources to work."
++                   INFOPLIST_KEY_NSMicrophoneUsageDescription "TapeMyDesk needs to access the microphone to enable audio input."
++                   INFOPLIST_KEY_NSAppleEventsUsageDescription "TapeMyDesk needs to access background events to enable hotkeys while not in focus."
++                   INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription "A webpage in TapeMyDesk is trying to access Bluetooth. TapeMyDesk will never need access. We recommend denying this request."
+       )
+ 
+       get_property(obs_dependencies GLOBAL PROPERTY _OBS_DEPENDENCIES)
+diff --git a/frontend/OBSApp.cpp b/frontend/OBSApp.cpp
+index 72f1bd1..b101a2d 100644
+--- a/frontend/OBSApp.cpp
++++ b/frontend/OBSApp.cpp
+@@ -1,3 +1,4 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ /******************************************************************************
+     Copyright (C) 2023 by Lain Bailey <lain@obsproject.com>
+ 
+@@ -392,7 +393,11 @@ void OBSApp::InitUserConfigDefaults()
+ 	config_set_default_bool(userConfig, "BasicWindow", "RecordWhenStreaming", false);
+ 	config_set_default_bool(userConfig, "BasicWindow", "KeepRecordingWhenStreamStops", false);
+ 	config_set_default_bool(userConfig, "BasicWindow", "SysTrayEnabled", true);
++#ifdef __APPLE__
++	config_set_default_bool(userConfig, "BasicWindow", "SysTrayWhenStarted", true);
++#else
+ 	config_set_default_bool(userConfig, "BasicWindow", "SysTrayWhenStarted", false);
++#endif
+ 	config_set_default_bool(userConfig, "BasicWindow", "SaveProjectors", false);
+ 	config_set_default_bool(userConfig, "BasicWindow", "ShowTransitions", true);
+ 	config_set_default_bool(userConfig, "BasicWindow", "ShowListboxToolbars", true);
+@@ -1350,6 +1355,12 @@ bool OBSApp::OBSInit()
+ 
+ 	mainWindow->OBSInit();
+ 
++#ifdef __APPLE__
++	// AppKit can quit without closing the Qt window, including when OBS is in the menu bar.
++	// Release frontend sources and finish monitor recordings before libobs shuts down.
++	connect(this, &QCoreApplication::aboutToQuit, OBSBasic::Get(), &OBSBasic::closeWindow);
++#endif
++
+ 	connect(OBSBasic::Get(), &OBSBasic::mainWindowClosed, crashHandler_.get(),
+ 		&OBS::CrashHandler::applicationShutdownHandler);
+ 
+diff --git a/frontend/cmake/macos/Info.plist.in b/frontend/cmake/macos/Info.plist.in
+index c9a0c85..e0b4dbe 100644
+--- a/frontend/cmake/macos/Info.plist.in
++++ b/frontend/cmake/macos/Info.plist.in
+@@ -1,4 +1,5 @@
+ <?xml version="1.0" encoding="UTF-8"?>
++<!-- Modified by the TapeMyDesk project, 2026-12-06. -->
+ <!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+ <plist version="1.0">
+ <dict>
+@@ -6,6 +7,8 @@
+ 	<false/>
+ 	<key>NSHighResolutionCapable</key>
+ 	<true/>
++	<key>LSUIElement</key>
++	<true/>
+ 	<key>LSAppNapIsDisabled</key>
+ 	<true/>
+ 	<key>SUFeedURL</key>
+diff --git a/frontend/forms/obs.qrc b/frontend/forms/obs.qrc
+index 49d1165..96d2905 100644
+--- a/frontend/forms/obs.qrc
++++ b/frontend/forms/obs.qrc
+@@ -1,3 +1,4 @@
++<!-- Modified by the TapeMyDesk project, 2026-12-06. -->
+ <RCC>
+   <qresource prefix="/res">
+     <file>images/layout-horizontal.svg</file>
+@@ -17,16 +18,16 @@
+     <file>images/plus.svg</file>
+     <file>images/down.svg</file>
+     <file>images/up.svg</file>
+-    <file>images/obs.png</file>
+-    <file>images/obs_macos.svg</file>
++    <file alias="images/obs.png">images/tapemydesk/tapemydesk.png</file>
++    <file alias="images/obs_macos.svg">images/tapemydesk/tray-idle.svg</file>
+     <file>images/obs_paused.png</file>
+-    <file>images/obs_paused_macos.svg</file>
++    <file alias="images/obs_paused_macos.svg">images/tapemydesk/tray-paused.svg</file>
+     <file>images/tray_active.png</file>
+-    <file>images/tray_active_macos.svg</file>
++    <file alias="images/tray_active_macos.svg">images/tapemydesk/tray-active.svg</file>
+     <file>images/paused.png</file>
+-    <file>images/paused_mac.png</file>
++    <file alias="images/paused_mac.png">images/tapemydesk/tray-paused.svg</file>
+     <file>images/active.png</file>
+-    <file>images/active_mac.png</file>
++    <file alias="images/active_mac.png">images/tapemydesk/tray-active.svg</file>
+     <file>images/right.svg</file>
+     <file>images/unlocked.svg</file>
+     <file>images/locked.svg</file>
+diff --git a/frontend/utility/platform-osx.mm b/frontend/utility/platform-osx.mm
+index 5421a23..02acf0e 100644
+--- a/frontend/utility/platform-osx.mm
++++ b/frontend/utility/platform-osx.mm
+@@ -1,3 +1,4 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ /******************************************************************************
+     Copyright (C) 2023 by Lain Bailey <lain@obsproject.com>
+ 
+@@ -168,7 +169,8 @@ void EnableOSXDockIcon(bool enable)
+     if (enable)
+         [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+     else
+-        [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
++        // The menu-bar app still owns interactive monitor panels and confirmation dialogs.
++        [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+ }
+ 
+ @interface DockView : NSView {
+diff --git a/frontend/widgets/OBSBasic.cpp b/frontend/widgets/OBSBasic.cpp
+index 075e64d..35a58dc 100644
+--- a/frontend/widgets/OBSBasic.cpp
++++ b/frontend/widgets/OBSBasic.cpp
+@@ -1,3 +1,4 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ /******************************************************************************
+     Copyright (C) 2023 by Lain Bailey <lain@obsproject.com>
+                           Zachary Lund <admin@computerquip.com>
+@@ -1074,6 +1075,9 @@ void OBSBasic::OBSInit()
+ 
+ #ifndef _WIN32
+ 	if (!hideWindowOnStart) {
++#ifdef __APPLE__
++		EnableOSXDockIcon(true);
++#endif
+ 		show();
+ 	}
+ #endif
+@@ -1982,7 +1986,7 @@ void OBSBasic::UpdateTitleBar()
+ 	const char *profile = config_get_string(App()->GetUserConfig(), "Basic", "Profile");
+ 	const char *sceneCollection = config_get_string(App()->GetUserConfig(), "Basic", "SceneCollection");
+ 
+-	name << "OBS ";
++	name << "TapeMyDesk ";
+ 	if (previewProgramMode) {
+ 		name << "Studio ";
+ 	}
+diff --git a/frontend/widgets/OBSBasic_SysTray.cpp b/frontend/widgets/OBSBasic_SysTray.cpp
+index d2a2c3a..c261d87 100644
+--- a/frontend/widgets/OBSBasic_SysTray.cpp
++++ b/frontend/widgets/OBSBasic_SysTray.cpp
+@@ -1,3 +1,4 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ /******************************************************************************
+     Copyright (C) 2023 by Lain Bailey <lain@obsproject.com>
+                           Zachary Lund <admin@computerquip.com>
+@@ -30,7 +31,7 @@ void OBSBasic::SystemTrayInit()
+ 	QIcon trayIconFile = QIcon(":/res/images/obs.png");
+ #endif
+ 	trayIcon = new QSystemTrayIcon(QIcon::fromTheme("obs-tray", trayIconFile), this);
+-	trayIcon->setToolTip("OBS Studio");
++	trayIcon->setToolTip("TapeMyDesk");
+ 
+ 	trayMenu = new QMenu(this);
+ 
+@@ -102,7 +103,7 @@ void OBSBasic::SysTrayNotify(const QString &text, QSystemTrayIcon::MessageIcon n
+ {
+ 	if (trayIcon && trayIcon->isVisible() && QSystemTrayIcon::supportsMessages()) {
+ 		QSystemTrayIcon::MessageIcon icon = QSystemTrayIcon::MessageIcon(n);
+-		trayIcon->showMessage("OBS Studio", text, icon, 10000);
++		trayIcon->showMessage("TapeMyDesk", text, icon, 10000);
+ 	}
+ }
+ 
+diff --git a/libobs/obs-encoder.c b/libobs/obs-encoder.c
+index 403f01e..05d1211 100644
+--- a/libobs/obs-encoder.c
++++ b/libobs/obs-encoder.c
+@@ -1,3 +1,4 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ /******************************************************************************
+     Copyright (C) 2023 by Lain Bailey <lain@obsproject.com>
+ 
+@@ -1589,12 +1590,24 @@ static void receive_video(void *param, struct video_data *frame)
+ 
+ 	struct obs_encoder *encoder = param;
+ 	struct encoder_frame enc_frame;
++	uint64_t group_epoch = 0, first_frame_interval = 0;
++	size_t leading_repeats = 0;
+ 
+ 	if (encoder->encoder_group && !encoder->start_ts) {
+ 		struct obs_encoder_group *group = encoder->encoder_group;
+ 		bool ready = false;
+ 		pthread_mutex_lock(&group->mutex);
+-		ready = group->start_timestamp == frame->timestamp;
++		if (group->independent_video_clocks) {
++			group_epoch = group->start_timestamp;
++			first_frame_interval = video_output_get_frame_time(encoder->media) * encoder->frame_rate_divisor;
++			ready = group_epoch && first_frame_interval && frame->timestamp >= group_epoch;
++			if (ready) {
++				leading_repeats = (frame->timestamp - group_epoch) / first_frame_interval;
++				ready = leading_repeats <= 8;
++			}
++		} else {
++			ready = group->start_timestamp == frame->timestamp;
++		}
+ 		pthread_mutex_unlock(&group->mutex);
+ 		if (!ready)
+ 			goto wait_for_audio;
+@@ -1628,11 +1641,19 @@ static void receive_video(void *param, struct video_data *frame)
+ 	}
+ 
+ 	if (!encoder->start_ts)
+-		encoder->start_ts = frame->timestamp;
++		encoder->start_ts = group_epoch ? group_epoch : frame->timestamp;
+ 
+ 	enc_frame.frames = 1;
+ 	enc_frame.pts = encoder->cur_pts;
+-
++	/* An independent capture queue can miss the first tick on startup or resume.
++	 * Use its first complete image for the short gap so every track keeps the shared epoch. */
++	for (size_t i = 0; i < leading_repeats; i++) {
++		uint64_t ts = group_epoch + i * first_frame_interval;
++		if (!do_encode(encoder, &enc_frame, &ts))
++			goto wait_for_audio;
++		encoder->cur_pts += encoder->timebase_num * encoder->frame_rate_divisor;
++		enc_frame.pts = encoder->cur_pts;
++	}
+ 	if (do_encode(encoder, &enc_frame, &frame->timestamp))
+ 		encoder->cur_pts += encoder->timebase_num * encoder->frame_rate_divisor;
+ 
+@@ -2212,6 +2233,8 @@ bool obs_encoder_set_group(obs_encoder_t *encoder, obs_encoder_group_t *group)
+ 		pthread_mutex_unlock(&group->mutex);
+ 		return false;
+ 	}
++	if (group->encoders.num && group->encoders.array[0]->media != encoder->media)
++		group->independent_video_clocks = true;
+ 	da_push_back(group->encoders, &ref);
+ 	encoder->encoder_group = group;
+ 
+diff --git a/libobs/obs-internal.h b/libobs/obs-internal.h
+index 2e9ad83..722ee34 100644
+--- a/libobs/obs-internal.h
++++ b/libobs/obs-internal.h
+@@ -1,3 +1,4 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ /******************************************************************************
+     Copyright (C) 2023 by Lain Bailey <lain@obsproject.com>
+ 
+@@ -1360,6 +1361,7 @@ struct obs_encoder_group {
+ 	DARRAY(struct obs_encoder *) encoders;
+ 
+ 	uint32_t num_encoders_started;
++	bool independent_video_clocks;
+ 	uint64_t start_timestamp;
+ 
+ 	uint32_t frame_rate_divisors_lcm;
+diff --git a/libobs/obs-output.c b/libobs/obs-output.c
+index 3e91591..17d0d2b 100644
+--- a/libobs/obs-output.c
++++ b/libobs/obs-output.c
+@@ -1,3 +1,4 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ /******************************************************************************
+     Copyright (C) 2023 by Lain Bailey <lain@obsproject.com>
+ 
+@@ -529,6 +530,11 @@ void obs_output_actual_stop(obs_output_t *output, bool force, uint64_t ts)
+ }
+ 
+ void obs_output_stop(obs_output_t *output)
++{
++	obs_output_stop_at(output, 0);
++}
++
++void obs_output_stop_at(obs_output_t *output, uint64_t timestamp_ns)
+ {
+ 	if (!obs_output_valid(output, "obs_output_stop"))
+ 		return;
+@@ -545,7 +551,7 @@ void obs_output_stop(obs_output_t *output)
+ 		obs_output_delay_stop(output);
+ 	} else if (!stopping(output)) {
+ 		do_output_signal(output, "stopping");
+-		obs_output_actual_stop(output, false, os_gettime_ns());
++		obs_output_actual_stop(output, false, timestamp_ns ? timestamp_ns : os_gettime_ns());
+ 	}
+ }
+ 
+@@ -2152,6 +2158,16 @@ static void check_encoder_group_keyframe_alignment(obs_output_t *output, struct
+ 	if (!packet->keyframe || packet->type != OBS_ENCODER_VIDEO || !packet->encoder->encoder_group)
+ 		return;
+ 
++	/* A group can span independent outputs. Only tracks in this output can contribute packets here. */
++	size_t local_tracks = 0;
++	for (size_t i = 0; i < MAX_OUTPUT_VIDEO_ENCODERS; i++) {
++		obs_encoder_t *encoder = output->video_encoders[i];
++		if (encoder && encoder->encoder_group == packet->encoder->encoder_group)
++			local_tracks++;
++	}
++	if (local_tracks < 2)
++		return;
++
+ 	for (; idx < output->keyframe_group_tracking.num;) {
+ 		struct keyframe_group_data *data = &output->keyframe_group_tracking.array[idx];
+ 		if (data->pts > packet->pts)
+@@ -2186,9 +2202,7 @@ static void check_encoder_group_keyframe_alignment(obs_output_t *output, struct
+ 	insert_data.pts = packet->pts;
+ 	insert_data.seen_on_track[packet->track_idx] = KEYFRAME_TRACK_STATUS_SEEN;
+ 
+-	pthread_mutex_lock(&packet->encoder->encoder_group->mutex);
+-	insert_data.required_tracks = packet->encoder->encoder_group->num_encoders_started;
+-	pthread_mutex_unlock(&packet->encoder->encoder_group->mutex);
++	insert_data.required_tracks = local_tracks;
+ 
+ 	da_insert(output->keyframe_group_tracking, idx, &insert_data);
+ }
+diff --git a/libobs/obs-video.c b/libobs/obs-video.c
+index 13c22cb..9da83d1 100644
+--- a/libobs/obs-video.c
++++ b/libobs/obs-video.c
+@@ -1,3 +1,4 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ /******************************************************************************
+     Copyright (C) 2023 by Lain Bailey <lain@obsproject.com>
+ 
+@@ -840,8 +841,10 @@ static inline void video_sleep(struct obs_core_video *video, uint64_t *p_time, u
+ 		if (encoder->encoder_group) {
+ 			struct obs_encoder_group *group = encoder->encoder_group;
+ 			pthread_mutex_lock(&group->mutex);
+-			if (group->num_encoders_started >= group->encoders.num && !group->start_timestamp)
+-				group->start_timestamp = *p_time;
++			if (group->num_encoders_started >= group->encoders.num && !group->start_timestamp) {
++				/* Allow independent capture queues and their paired audio encoders to prime. */
++				group->start_timestamp = *p_time + (group->independent_video_clocks ? 6 * interval_ns : 0);
++			}
+ 			pthread_mutex_unlock(&group->mutex);
+ 		}
+ 		obs_encoder_release(encoder);
+diff --git a/libobs/obs.h b/libobs/obs.h
+index 19d859e..e983060 100644
+--- a/libobs/obs.h
++++ b/libobs/obs.h
+@@ -1,3 +1,4 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ /******************************************************************************
+     Copyright (C) 2023 by Lain Bailey <lain@obsproject.com>
+ 
+@@ -1952,6 +1953,8 @@ EXPORT bool obs_output_start(obs_output_t *output);
+ 
+ /** Stops the output. */
+ EXPORT void obs_output_stop(obs_output_t *output);
++/** Stop a non-delayed output at a shared host-clock timestamp, in nanoseconds. */
++EXPORT void obs_output_stop_at(obs_output_t *output, uint64_t timestamp_ns);
+ 
+ /**
+  * On reconnection, start where it left of on reconnection.  Note however that
+diff --git a/libobs/util/buffered-file-serializer.c b/libobs/util/buffered-file-serializer.c
+index a2cf551..33e1355 100644
+--- a/libobs/util/buffered-file-serializer.c
++++ b/libobs/util/buffered-file-serializer.c
+@@ -1,3 +1,4 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ /*
+  * Copyright (c) 2024 Dennis Sädtler <dennis@obsproject.com>
+  *
+@@ -17,6 +18,14 @@
+ #include "buffered-file-serializer.h"
+ 
+ #include <inttypes.h>
++#ifdef _WIN32
++#include <io.h>
++#else
++#include <unistd.h>
++#endif
++#ifdef __APPLE__
++#include <fcntl.h>
++#endif
+ 
+ #include "platform.h"
+ #include "threading.h"
+@@ -42,6 +51,9 @@ struct io_buffer {
+ 	os_event_t *new_data_available_event;
+ 	pthread_t io_thread;
+ 	pthread_mutex_t data_mutex;
++	pthread_cond_t sync_done;
++	bool sync_requested;
++	bool sync_succeeded;
+ 	FILE *output_file;
+ 	struct deque data;
+ 	uint64_t next_pos;
+@@ -55,6 +67,20 @@ struct file_output_data {
+ 	struct io_buffer io;
+ };
+ 
++static bool sync_file(FILE *file)
++{
++	if (fflush(file) != 0)
++		return false;
++#ifdef _WIN32
++	return _commit(_fileno(file)) == 0;
++#elif defined(__APPLE__)
++	/* Ask the drive to flush its own cache as well as the OS buffer. */
++	return fcntl(fileno(file), F_FULLFSYNC) == 0;
++#else
++	return fsync(fileno(file)) == 0;
++#endif
++}
++
+ static void *io_thread(void *opaque)
+ {
+ 	struct file_output_data *out = opaque;
+@@ -150,7 +176,12 @@ static void *io_thread(void *opaque)
+ 			// Try to avoid lots of small writes unless this was the final
+ 			// data left in the buffer. The buffer might be entirely empty
+ 			// if we were woken up to exit.
+-			if (!force_flush_chunk && (!chunk_used || (chunk_used < 65536 && !shutting_down))) {
++			if (!chunk_used && !out->io.data.size && out->io.sync_requested) {
++				out->io.sync_succeeded = sync_file(out->io.output_file);
++				out->io.sync_requested = false;
++				pthread_cond_broadcast(&out->io.sync_done);
++			}
++			if (!force_flush_chunk && (!chunk_used || (chunk_used < 65536 && !shutting_down && !out->io.sync_requested))) {
+ 				os_event_reset(out->io.new_data_available_event);
+ 				pthread_mutex_unlock(&out->io.data_mutex);
+ 				break;
+@@ -160,7 +191,11 @@ static void *io_thread(void *opaque)
+ 
+ 			// Seek if we need to
+ 			if (want_seek) {
+-				os_fseeki64(out->io.output_file, next_seek_position, SEEK_SET);
++				if (os_fseeki64(out->io.output_file, next_seek_position, SEEK_SET) != 0) {
++					blog(LOG_ERROR, "Error seeking in '%s': %s", out->filename.array, strerror(errno));
++					os_atomic_set_bool(&out->io.output_error, true);
++					goto error;
++				}
+ 
+ 				// Update the next virtual position, making sure to take
+ 				// into account the size of the chunk we're about to write.
+@@ -196,6 +231,10 @@ static void *io_thread(void *opaque)
+ 	}
+ 
+ error:
++	pthread_mutex_lock(&out->io.data_mutex);
++	pthread_cond_broadcast(&out->io.sync_done);
++	os_event_signal(out->io.buffer_space_available_event);
++	pthread_mutex_unlock(&out->io.data_mutex);
+ 	if (chunk)
+ 		bfree(chunk);
+ 
+@@ -347,6 +386,7 @@ bool buffered_file_serializer_init(struct serializer *s, const char *path, size_
+ 	deque_reserve(&out->io.data, 1048576);
+ 
+ 	pthread_mutex_init(&out->io.data_mutex, NULL);
++	pthread_cond_init(&out->io.sync_done, NULL);
+ 
+ 	os_event_init(&out->io.buffer_space_available_event, OS_EVENT_TYPE_AUTO);
+ 	os_event_init(&out->io.new_data_available_event, OS_EVENT_TYPE_AUTO);
+@@ -363,6 +403,22 @@ bool buffered_file_serializer_init(struct serializer *s, const char *path, size_
+ 	return true;
+ }
+ 
++bool buffered_file_serializer_sync(struct serializer *s)
++{
++	struct file_output_data *out = s->data;
++	if (!out)
++		return false;
++
++	pthread_mutex_lock(&out->io.data_mutex);
++	out->io.sync_requested = true;
++	os_event_signal(out->io.new_data_available_event);
++	while (out->io.sync_requested && !os_atomic_load_bool(&out->io.output_error))
++		pthread_cond_wait(&out->io.sync_done, &out->io.data_mutex);
++	bool ok = !os_atomic_load_bool(&out->io.output_error) && out->io.sync_succeeded;
++	pthread_mutex_unlock(&out->io.data_mutex);
++	return ok;
++}
++
+ void buffered_file_serializer_free(struct serializer *s)
+ {
+ 	struct file_output_data *out = s->data;
+@@ -382,6 +438,7 @@ void buffered_file_serializer_free(struct serializer *s)
+ 		os_event_destroy(out->io.new_data_available_event);
+ 		os_event_destroy(out->io.buffer_space_available_event);
+ 
++		pthread_cond_destroy(&out->io.sync_done);
+ 		pthread_mutex_destroy(&out->io.data_mutex);
+ 
+ 		blog(LOG_DEBUG, "Final buffer capacity: %zu KiB", out->io.data.capacity / 1024);
+diff --git a/libobs/util/buffered-file-serializer.h b/libobs/util/buffered-file-serializer.h
+index 10350b3..ec01593 100644
+--- a/libobs/util/buffered-file-serializer.h
++++ b/libobs/util/buffered-file-serializer.h
+@@ -1,3 +1,4 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ /*
+  * Copyright (c) 2024 Dennis Sädtler <dennis@obsproject.com>
+  *
+@@ -25,6 +26,8 @@ extern "C" {
+ EXPORT bool buffered_file_serializer_init_defaults(struct serializer *s, const char *path);
+ EXPORT bool buffered_file_serializer_init(struct serializer *s, const char *path, size_t max_bufsize,
+ 					  size_t chunk_size);
++/* Drain queued writes and request durable storage before returning. */
++EXPORT bool buffered_file_serializer_sync(struct serializer *s);
+ EXPORT void buffered_file_serializer_free(struct serializer *s);
+ 
+ #ifdef __cplusplus
+diff --git a/libobs/util/platform-cocoa.m b/libobs/util/platform-cocoa.m
+index e9349f3..46617e1 100644
+--- a/libobs/util/platform-cocoa.m
++++ b/libobs/util/platform-cocoa.m
+@@ -1,3 +1,4 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ /*
+  * Copyright (c) 2023 Ruwen Hahn <palana@stunned.de>
+  *                    Lain Bailey <lain@obsproject.com>
+@@ -51,7 +52,8 @@ static int os_get_path_internal(char *dst, size_t size, const char *name, NSSear
+     if ([paths count] == 0)
+         bcrash("Could not get home directory (platform-cocoa)");
+ 
+-    NSString *application_support = paths[0];
++    NSString *application_support = domainMask == NSUserDomainMask
++        ? [paths[0] stringByAppendingPathComponent:@"TapeMyDesk"] : paths[0];
+     const char *base_path = [application_support UTF8String];
+ 
+     if (!name || !*name)
+@@ -67,7 +69,8 @@ static char *os_get_path_ptr_internal(const char *name, NSSearchPathDomainMask d
+     if ([paths count] == 0)
+         bcrash("Could not get home directory (platform-cocoa)");
+ 
+-    NSString *application_support = paths[0];
++    NSString *application_support = domainMask == NSUserDomainMask
++        ? [paths[0] stringByAppendingPathComponent:@"TapeMyDesk"] : paths[0];
+ 
+     NSUInteger len = [application_support lengthOfBytesUsingEncoding:NSUTF8StringEncoding];
+ 
+diff --git a/plugins/mac-capture/mac-sck-common.h b/plugins/mac-capture/mac-sck-common.h
+index 3f4383b..1dd32e5 100644
+--- a/plugins/mac-capture/mac-sck-common.h
++++ b/plugins/mac-capture/mac-sck-common.h
+@@ -1,3 +1,4 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ #include <AvailabilityMacros.h>
+ #include <Cocoa/Cocoa.h>
+ 
+@@ -45,6 +46,11 @@ struct API_AVAILABLE(macos(12.5)) screen_capture {
+     bool show_hidden_windows;
+     bool show_empty_names;
+     bool audio_only;
++    bool capture_audio;
++    bool wait_for_complete_frame;
++    video_t *monitor_video;
++    CVPixelBufferRef monitor_buffer;
++    uint64_t monitor_last_tick;
+ 
+     SCStream *disp;
+     SCStreamConfiguration *stream_properties;
+diff --git a/plugins/mac-capture/mac-sck-common.m b/plugins/mac-capture/mac-sck-common.m
+index 6845093..80c6bb7 100644
+--- a/plugins/mac-capture/mac-sck-common.m
++++ b/plugins/mac-capture/mac-sck-common.m
+@@ -1,3 +1,4 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ #include "mac-sck-common.h"
+ #include <sys/sysctl.h>
+ 
+@@ -34,12 +35,14 @@ OSType sck_get_preferred_pixel_format(void)
+ 
+ - (void)stream:(SCStream *)stream didOutputSampleBuffer:(CMSampleBufferRef)sampleBuffer ofType:(SCStreamOutputType)type
+ {
+-    if (self.sc != NULL) {
+-        if (type == SCStreamOutputTypeScreen && !self.sc->audio_only) {
+-            screen_stream_video_update(self.sc, sampleBuffer);
+-        } else if (@available(macOS 13.0, *)) {
+-            if (type == SCStreamOutputTypeAudio) {
+-                screen_stream_audio_update(self.sc, sampleBuffer);
++    @synchronized (self) {
++        if (self.sc != NULL) {
++            if (type == SCStreamOutputTypeScreen && !self.sc->audio_only) {
++                screen_stream_video_update(self.sc, sampleBuffer);
++            } else if (@available(macOS 13.0, *)) {
++                if (type == SCStreamOutputTypeAudio) {
++                    screen_stream_audio_update(self.sc, sampleBuffer);
++                }
+             }
+         }
+     }
+@@ -63,8 +66,14 @@ OSType sck_get_preferred_pixel_format(void)
+ 
+     MACCAP_LOG(LOG_WARNING, "%s", errorMessage.UTF8String);
+ 
+-    self.sc->capture_failed = true;
+-    obs_source_update_properties(self.sc->source);
++    @synchronized (self) {
++        if (self.sc) {
++            pthread_mutex_lock(&self.sc->mutex);
++            self.sc->capture_failed = true;
++            pthread_mutex_unlock(&self.sc->mutex);
++            obs_source_update_properties(self.sc->source);
++        }
++    }
+ }
+ 
+ @end
+@@ -90,6 +99,7 @@ void screen_capture_build_content_list(struct screen_capture *sc, bool display_c
+ 
+     os_sem_wait(sc->shareable_content_available);
+     [sc->shareable_content release];
++    sc->shareable_content = nil;
+     BOOL onScreenWindowsOnly = (display_capture) ? NO : !sc->show_hidden_windows;
+     [SCShareableContent getShareableContentExcludingDesktopWindows:YES onScreenWindowsOnly:onScreenWindowsOnly
+                                                  completionHandler:new_content_received];
+@@ -132,10 +142,15 @@ bool build_display_list(struct screen_capture *sc, obs_properties_t *props)
+                  dimension_buffer[3]);
+ 
+         CFUUIDRef display_uuid = CGDisplayCreateUUIDFromDisplayID(display.displayID);
++        if (!display_uuid)
++            continue;
+         CFStringRef uuid_string = CFUUIDCreateString(kCFAllocatorDefault, display_uuid);
+-        obs_property_list_add_string(display_list, name_buffer,
+-                                     CFStringGetCStringPtr(uuid_string, kCFStringEncodingUTF8));
+-        CFRelease(uuid_string);
++        if (uuid_string) {
++            char uuid_buffer[37];
++            if (CFStringGetCString(uuid_string, uuid_buffer, sizeof(uuid_buffer), kCFStringEncodingUTF8))
++                obs_property_list_add_string(display_list, name_buffer, uuid_buffer);
++            CFRelease(uuid_string);
++        }
+         CFRelease(display_uuid);
+     }
+ 
+@@ -231,11 +246,38 @@ bool build_application_list(struct screen_capture *sc, obs_properties_t *props)
+ 
+ API_AVAILABLE(macos(12.5)) void screen_stream_video_update(struct screen_capture *sc, CMSampleBufferRef sample_buffer)
+ {
++    if (!CMSampleBufferIsValid(sample_buffer) || !CMSampleBufferGetImageBuffer(sample_buffer))
++        return;
+     bool frame_detail_errored = false;
+     float scale_factor = 1.0f;
+     CGRect window_rect = {};
+ 
+     CFArrayRef attachments_array = CMSampleBufferGetSampleAttachmentsArray(sample_buffer, false);
++    if (sc->wait_for_complete_frame) {
++        if (!attachments_array || !CFArrayGetCount(attachments_array))
++            return;
++        NSDictionary *attachment = (__bridge NSDictionary *)CFArrayGetValueAtIndex(attachments_array, 0);
++        NSNumber *status = attachment[SCStreamFrameInfoStatus];
++        if (!status || status.integerValue != SCFrameStatusComplete)
++            return;
++        sc->wait_for_complete_frame = false;
++    }
++    if (sc->monitor_video) {
++        NSDictionary *frame = attachments_array && CFArrayGetCount(attachments_array) ?
++            (NSDictionary *)CFArrayGetValueAtIndex(attachments_array, 0) : nil;
++        NSNumber *status = frame[SCStreamFrameInfoStatus];
++        if (!status || status.integerValue != SCFrameStatusComplete) return;
++        CVPixelBufferRef buffer = CMSampleBufferGetImageBuffer(sample_buffer);
++        if (CVPixelBufferGetWidth(buffer) != 3840 || CVPixelBufferGetHeight(buffer) != 2160 ||
++            CVPixelBufferGetPixelFormatType(buffer) != kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange) return;
++        CVPixelBufferRetain(buffer);
++        pthread_mutex_lock(&sc->mutex);
++        CVPixelBufferRef previous = sc->monitor_buffer;
++        sc->monitor_buffer = buffer;
++        pthread_mutex_unlock(&sc->mutex);
++        CVPixelBufferRelease(previous);
++        return;
++    }
+     if (sc->capture_type == ScreenCaptureWindowStream && attachments_array != NULL &&
+         CFArrayGetCount(attachments_array) > 0) {
+         CFDictionaryRef attachments_dict = CFArrayGetValueAtIndex(attachments_array, 0);
+@@ -308,7 +350,9 @@ API_AVAILABLE(macos(12.5)) void screen_stream_video_update(struct screen_capture
+             }
+         }
+ 
+-        if (needs_to_update_properties) {
++        if (needs_to_update_properties &&
++            (sc->stream_properties.width != (size_t)sc->frame.size.width ||
++             sc->stream_properties.height != (size_t)sc->frame.size.height)) {
+             [sc->stream_properties setWidth:(size_t) sc->frame.size.width];
+             [sc->stream_properties setHeight:(size_t) sc->frame.size.height];
+ 
+diff --git a/plugins/mac-capture/mac-sck-video-capture.m b/plugins/mac-capture/mac-sck-video-capture.m
+index 5b492d6..f72ec6e 100644
+--- a/plugins/mac-capture/mac-sck-video-capture.m
++++ b/plugins/mac-capture/mac-sck-video-capture.m
+@@ -1,4 +1,6 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ #include "mac-sck-common.h"
++#include <media-io/video-frame.h>
+ #include "window-utils.h"
+ 
+ API_AVAILABLE(macos(12.5)) static void destroy_screen_stream(struct screen_capture *sc)
+@@ -49,6 +51,7 @@ API_AVAILABLE(macos(12.5)) static void sck_video_capture_destroy(void *data)
+     if (!sc)
+         return;
+ 
++    @synchronized (sc->capture_delegate) { sc->capture_delegate.sc = NULL; }
+     obs_enter_graphics();
+ 
+     destroy_screen_stream(sc);
+@@ -67,10 +70,23 @@ API_AVAILABLE(macos(12.5)) static void sck_video_capture_destroy(void *data)
+     }
+     [sc->application_id release];
+ 
++    if (sc->monitor_video) video_output_close(sc->monitor_video);
++    CVPixelBufferRelease(sc->monitor_buffer);
+     pthread_mutex_destroy(&sc->mutex);
+     bfree(sc);
+ }
+ 
++API_AVAILABLE(macos(12.5)) static NSArray<SCWindow *> *monitor_controls(SCShareableContent *content)
++{
++    NSMutableArray *windows = [NSMutableArray array];
++    for (SCWindow *window in content.windows) {
++        if (window.owningApplication.processID == NSProcessInfo.processInfo.processIdentifier &&
++            [window.title hasPrefix:@"OBS Monitor Controls "])
++            [windows addObject:window];
++    }
++    return windows;
++}
++
+ API_AVAILABLE(macos(12.5)) static bool init_screen_stream(struct screen_capture *sc)
+ {
+     SCContentFilter *content_filter;
+@@ -127,9 +143,8 @@ API_AVAILABLE(macos(12.5)) static bool init_screen_stream(struct screen_capture
+                 [empty release];
+                 [exclusions release];
+             } else {
+-                NSArray *empty = [[NSArray alloc] init];
+-                content_filter = [[SCContentFilter alloc] initWithDisplay:target_display excludingWindows:empty];
+-                [empty release];
++                content_filter = [[SCContentFilter alloc] initWithDisplay:target_display
++                                                         excludingWindows:monitor_controls(sc->shareable_content)];
+             }
+ 
+             set_display_mode(sc, target_display);
+@@ -178,16 +193,14 @@ API_AVAILABLE(macos(12.5)) static bool init_screen_stream(struct screen_capture
+                 }
+             }
+             NSArray *target_application_array = [[NSArray alloc] initWithObjects:target_application, nil];
+-            NSArray *empty_array = [[NSArray alloc] init];
+             content_filter = [[SCContentFilter alloc] initWithDisplay:target_display
+                                                 includingApplications:target_application_array
+-                                                     exceptingWindows:empty_array];
++                                                     exceptingWindows:monitor_controls(sc->shareable_content)];
+             if (@available(macOS 14.2, *)) {
+                 content_filter.includeMenuBar = YES;
+             }
+ 
+             [target_application_array release];
+-            [empty_array release];
+ 
+             set_display_mode(sc, target_display);
+         } break;
+@@ -212,9 +225,18 @@ API_AVAILABLE(macos(12.5)) static bool init_screen_stream(struct screen_capture
+ 
+     OSType pixelFormat = sck_get_preferred_pixel_format();
+     [sc->stream_properties setPixelFormat:pixelFormat];
++    if (sc->monitor_video) {
++        SCStreamConfiguration *config = sc->stream_properties;
++        if (@available(macOS 14.0, *)) config.captureResolution = SCCaptureResolutionBest;
++        config.backgroundColor = CGColorGetConstantColor(kCGColorBlack);
++        config.colorSpaceName = kCGColorSpaceITUR_709;
++        config.colorMatrix = kCGDisplayStreamYCbCrMatrix_ITU_R_709_2;
++        config.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
++        config.queueDepth = 4;
++    }
+ 
+     if (@available(macOS 13.0, *)) {
+-        [sc->stream_properties setCapturesAudio:YES];
++        [sc->stream_properties setCapturesAudio:sc->capture_audio];
+         [sc->stream_properties setExcludesCurrentProcessAudio:YES];
+         [sc->stream_properties setChannelCount:2];
+     } else {
+@@ -243,14 +265,16 @@ API_AVAILABLE(macos(12.5)) static bool init_screen_stream(struct screen_capture
+     }
+ 
+     if (@available(macOS 13.0, *)) {
+-        did_add_output = [sc->disp addStreamOutput:sc->capture_delegate type:SCStreamOutputTypeAudio
+-                                sampleHandlerQueue:nil
+-                                             error:&addStreamOutputError];
+-        if (!did_add_output) {
+-            MACCAP_ERR("init_screen_stream: Failed to add audio stream output with error %s\n",
+-                       [[addStreamOutputError localizedFailureReason] cStringUsingEncoding:NSUTF8StringEncoding]);
+-            [addStreamOutputError release];
+-            return !did_add_output;
++        if (sc->capture_audio) {
++            did_add_output = [sc->disp addStreamOutput:sc->capture_delegate type:SCStreamOutputTypeAudio
++                                    sampleHandlerQueue:nil
++                                                 error:&addStreamOutputError];
++            if (!did_add_output) {
++                MACCAP_ERR("init_screen_stream: Failed to add audio stream output with error %s\n",
++                           [[addStreamOutputError localizedFailureReason] cStringUsingEncoding:NSUTF8StringEncoding]);
++                [addStreamOutputError release];
++                return !did_add_output;
++            }
+         }
+     }
+     os_event_init(&sc->stream_start_completed, OS_EVENT_TYPE_MANUAL);
+@@ -272,10 +296,20 @@ API_AVAILABLE(macos(12.5)) static bool init_screen_stream(struct screen_capture
+     return did_stream_start;
+ }
+ 
++API_AVAILABLE(macos(12.5)) static void get_monitor_video(void *data, calldata_t *result)
++{
++    struct screen_capture *sc = data;
++    pthread_mutex_lock(&sc->mutex);
++    calldata_set_bool(result, "ready", sc->monitor_buffer != NULL && !sc->capture_failed);
++    pthread_mutex_unlock(&sc->mutex);
++    calldata_set_ptr(result, "video", sc->monitor_video);
++}
++
+ API_AVAILABLE(macos(12.5)) static void *sck_video_capture_create(obs_data_t *settings, obs_source_t *source)
+ {
+     struct screen_capture *sc = bzalloc(sizeof(struct screen_capture));
+ 
++    pthread_mutex_init(&sc->mutex, NULL);
+     sc->source = source;
+     sc->hide_cursor = !obs_data_get_bool(settings, "show_cursor");
+     sc->hide_obs = obs_data_get_bool(settings, "hide_obs");
+@@ -284,6 +318,8 @@ API_AVAILABLE(macos(12.5)) static void *sck_video_capture_create(obs_data_t *set
+     sc->window = (CGWindowID) obs_data_get_int(settings, "window");
+     sc->capture_type = (unsigned int) obs_data_get_int(settings, "type");
+     sc->audio_only = false;
++    sc->capture_audio = obs_data_get_bool(settings, "capture_audio");
++    sc->wait_for_complete_frame = obs_data_get_bool(settings, "wait_for_complete_frame");
+ 
+     os_sem_init(&sc->shareable_content_available, 1);
+     screen_capture_build_content_list(sc, sc->capture_type == ScreenCaptureDisplayStream);
+@@ -305,7 +341,16 @@ API_AVAILABLE(macos(12.5)) static void *sck_video_capture_create(obs_data_t *set
+     sc->display = get_display_migrate_settings(settings);
+ 
+     sc->application_id = [[NSString alloc] initWithUTF8String:obs_data_get_string(settings, "application")];
+-    pthread_mutex_init(&sc->mutex, NULL);
++    if (obs_data_get_bool(settings, "monitor_direct_video")) {
++        struct obs_video_info vi = {0};
++        if (!obs_get_video_info(&vi)) goto fail;
++        struct video_output_info output = {.name = "Monitor capture", .width = 3840, .height = 2160,
++            .fps_num = vi.fps_num, .fps_den = vi.fps_den, .format = VIDEO_FORMAT_NV12,
++            .colorspace = VIDEO_CS_709, .range = VIDEO_RANGE_PARTIAL, .cache_size = 4};
++        if (video_output_open(&sc->monitor_video, &output) != VIDEO_OUTPUT_SUCCESS) goto fail;
++        proc_handler_add(obs_source_get_proc_handler(source), "void get_monitor_video(out ptr video, out bool ready)",
++                         get_monitor_video, sc);
++    }
+ 
+     if (!init_screen_stream(sc))
+         goto fail;
+@@ -317,10 +362,43 @@ fail:
+     return NULL;
+ }
+ 
++// ScreenCaptureKit supplies the final encoder-sized NV12 image. Sample the freshest complete
++// frame on the common OBS clock, including repeat frames when the desktop is stationary.
++API_AVAILABLE(macos(12.5)) static void tick_monitor_video(struct screen_capture *sc)
++{
++    if (!video_output_active(sc->monitor_video)) { sc->monitor_last_tick = 0; return; }
++    pthread_mutex_lock(&sc->mutex);
++    CVPixelBufferRef buffer = CVPixelBufferRetain(sc->monitor_buffer);
++    pthread_mutex_unlock(&sc->mutex);
++    if (!buffer) return;
++    if (CVPixelBufferLockBaseAddress(buffer, kCVPixelBufferLock_ReadOnly) == kCVReturnSuccess) {
++        struct video_frame frame = {0};
++        uint64_t now = obs_get_video_frame_time(), interval = video_output_get_frame_time(sc->monitor_video);
++        // After system sleep, do not queue hours of duplicated frames.
++        uint64_t gap = now - sc->monitor_last_tick;
++        int count = sc->monitor_last_tick && gap < 1000000000ULL ? (int)MAX(1ULL, (gap + interval / 2) / interval) : 1;
++        sc->monitor_last_tick = now;
++        if (video_output_lock_frame(sc->monitor_video, &frame, count, now - (count - 1) * interval)) {
++            for (size_t plane = 0; plane < 2; plane++) {
++                const uint8_t *src = CVPixelBufferGetBaseAddressOfPlane(buffer, plane);
++                size_t stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, plane);
++                size_t height = CVPixelBufferGetHeightOfPlane(buffer, plane);
++                if (stride == frame.linesize[plane]) memcpy(frame.data[plane], src, stride * height);
++                else for (size_t y = 0; y < height; y++)
++                    memcpy(frame.data[plane] + y * frame.linesize[plane], src + y * stride, 3840);
++            }
++            video_output_unlock_frame(sc->monitor_video);
++        }
++        CVPixelBufferUnlockBaseAddress(buffer, kCVPixelBufferLock_ReadOnly);
++    }
++    CVPixelBufferRelease(buffer);
++}
++
+ API_AVAILABLE(macos(12.5)) static void sck_video_capture_tick(void *data, float seconds __unused)
+ {
+     struct screen_capture *sc = data;
+ 
++    if (sc->monitor_video) { tick_monitor_video(sc); return; }
+     if (!sc->current)
+         return;
+     if (!obs_source_showing(sc->source))
+@@ -400,6 +478,7 @@ static void sck_video_capture_defaults(obs_data_t *settings)
+     obs_data_set_default_bool(settings, "hide_obs", false);
+     obs_data_set_default_bool(settings, "show_empty_names", false);
+     obs_data_set_default_bool(settings, "show_hidden_windows", false);
++    obs_data_set_default_bool(settings, "capture_audio", true);
+ }
+ 
+ API_AVAILABLE(macos(12.5)) static void sck_video_capture_update(void *data, obs_data_t *settings)
+@@ -422,7 +501,8 @@ API_AVAILABLE(macos(12.5)) static void sck_video_capture_update(void *data, obs_
+     bool show_empty_names = obs_data_get_bool(settings, "show_empty_names");
+     bool show_hidden_windows = obs_data_get_bool(settings, "show_hidden_windows");
+ 
+-    if (capture_type == sc->capture_type) {
++    bool capture_audio = obs_data_get_bool(settings, "capture_audio");
++    if (capture_type == sc->capture_type && capture_audio == sc->capture_audio) {
+         switch (sc->capture_type) {
+             case ScreenCaptureDisplayStream: {
+                 if (sc->display == display && sc->hide_cursor != show_cursor && sc->hide_obs == hide_obs) {
+@@ -446,10 +526,12 @@ API_AVAILABLE(macos(12.5)) static void sck_video_capture_update(void *data, obs_
+         }
+     }
+ 
++    @synchronized (sc->capture_delegate) { sc->capture_delegate.sc = NULL; }
+     obs_enter_graphics();
+ 
+     destroy_screen_stream(sc);
+     sc->capture_type = capture_type;
++    sc->capture_audio = capture_audio;
+     sc->display = display;
+     [sc->application_id release];
+     sc->application_id = application_id;
+diff --git a/plugins/mac-videotoolbox/encoder.c b/plugins/mac-videotoolbox/encoder.c
+index ca084ac..2676d2e 100644
+--- a/plugins/mac-videotoolbox/encoder.c
++++ b/plugins/mac-videotoolbox/encoder.c
+@@ -1,3 +1,4 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ #include <obs-module.h>
+ #include <util/darray.h>
+ #include <util/platform.h>
+@@ -63,6 +64,7 @@ struct vt_encoder {
+ 	const char *profile;
+ 	CMVideoCodecType codec_type;
+ 	bool bframes;
++	bool realtime_capture;
+ 	bool spatial_aq;
+ 
+ 	int vt_pix_fmt;
+@@ -593,7 +595,11 @@ static OSStatus create_encoder(struct vt_encoder *enc)
+ 	}
+ 
+ 	// This can fail depending on hardware configuration
+-	code = session_set_prop(s, kVTCompressionPropertyKey_RealTime, kCFBooleanFalse);
++	if (enc->realtime_capture) {
++		session_set_prop(s, kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality, kCFBooleanTrue);
++		session_set_prop_int(s, kVTCompressionPropertyKey_MaxFrameDelayCount, 3);
++	}
++	code = session_set_prop(s, kVTCompressionPropertyKey_RealTime, enc->realtime_capture ? kCFBooleanTrue : kCFBooleanFalse);
+ 	if (code != noErr)
+ 		log_osstatus(LOG_WARNING, enc,
+ 			     "setting kVTCompressionPropertyKey_RealTime failed, "
+@@ -747,6 +753,7 @@ static bool update_params(struct vt_encoder *enc, obs_data_t *settings)
+ 	enc->rc_max_bitrate = (uint32_t)obs_data_get_int(settings, "max_bitrate");
+ 	enc->rc_max_bitrate_window = obs_data_get_double(settings, "max_bitrate_window");
+ 	enc->bframes = obs_data_get_bool(settings, "bframes");
++	enc->realtime_capture = obs_data_get_bool(settings, "realtime_capture");
+ 
+ 	enum aq_mode spatial_aq_mode = obs_data_get_int(settings, "spatial_aq_mode");
+ 	if (spatial_aq_mode == AQ_AUTO) {
+diff --git a/plugins/mac-virtualcam/CMakeLists.txt b/plugins/mac-virtualcam/CMakeLists.txt
+index cb76aff..606a01f 100644
+--- a/plugins/mac-virtualcam/CMakeLists.txt
++++ b/plugins/mac-virtualcam/CMakeLists.txt
+@@ -1,3 +1,4 @@
++# Modified by the TapeMyDesk project, 2026-12-06.
+ cmake_minimum_required(VERSION 3.28...3.30)
+ 
+ option(ENABLE_VIRTUALCAM "Build OBS Virtualcam" ON)
+@@ -16,5 +17,4 @@ target_sources(obs-mach-protocol INTERFACE src/common/MachProtocol.h src/common/
+ target_include_directories(obs-mach-protocol INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/src/common")
+ 
+ add_subdirectory(src/obs-plugin)
+-add_subdirectory(src/dal-plugin)
+-add_subdirectory(src/camera-extension)
++# The output plug-in can use a camera already published by the official signed host.
+diff --git a/plugins/mac-virtualcam/src/obs-plugin/plugin-main.mm b/plugins/mac-virtualcam/src/obs-plugin/plugin-main.mm
+index 115f147..fd973bb 100644
+--- a/plugins/mac-virtualcam/src/obs-plugin/plugin-main.mm
++++ b/plugins/mac-virtualcam/src/obs-plugin/plugin-main.mm
+@@ -1,3 +1,4 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ @import CoreMediaIO;
+ @import SystemExtensions;
+ 
+@@ -251,6 +252,39 @@ static const char *virtualcam_output_get_name(void *type_data)
+     return obs_module_text("Plugin_Name");
+ }
+ 
++// A local OBS build can publish frames to an already activated OBS camera.
++static CMIODeviceID find_published_obs_camera()
++{
++    NSString *target = [[NSBundle bundleWithIdentifier:@"com.obsproject.mac-virtualcam"]
++        objectForInfoDictionaryKey:@"OBSCameraDeviceUUID"];
++    if (!target.length)
++        return kCMIODeviceUnknown;
++
++    CMIOObjectPropertyAddress address = {kCMIOHardwarePropertyDevices, kCMIOObjectPropertyScopeGlobal,
++                                         kCMIOObjectPropertyElementMain};
++    UInt32 size = 0;
++    if (CMIOObjectGetPropertyDataSize(kCMIOObjectSystemObject, &address, 0, nullptr, &size) != noErr || !size)
++        return kCMIODeviceUnknown;
++
++    NSMutableData *devices = [NSMutableData dataWithLength:size];
++    UInt32 used = 0;
++    if (CMIOObjectGetPropertyData(kCMIOObjectSystemObject, &address, 0, nullptr, size, &used, devices.mutableBytes) != noErr)
++        return kCMIODeviceUnknown;
++
++    const auto *ids = static_cast<const CMIODeviceID *>(devices.bytes);
++    const size_t count = used / sizeof(CMIODeviceID);
++    address.mSelector = kCMIODevicePropertyDeviceUID;
++    for (size_t i = 0; i < count; ++i) {
++        CFStringRef uid = nullptr;
++        if (CMIOObjectGetPropertyData(ids[i], &address, 0, nullptr, sizeof(uid), &used, &uid) != noErr || !uid)
++            continue;
++        NSString *identifier = CFBridgingRelease(uid);
++        if ([target caseInsensitiveCompare:identifier] == NSOrderedSame)
++            return ids[i];
++    }
++    return kCMIODeviceUnknown;
++}
++
+ static void *virtualcam_output_create(obs_data_t *settings, obs_output_t *output)
+ {
+     UNUSED_PARAMETER(settings);
+@@ -260,8 +294,14 @@ static void *virtualcam_output_create(obs_data_t *settings, obs_output_t *output
+     vcam->output = output;
+ 
+     if (cmio_extension_supported()) {
+-        vcam->extensionDelegate = [[SystemExtensionActivationDelegate alloc] initWithVcam:vcam];
+-        install_cmio_system_extension(vcam);
++        NSURL *extension = [NSBundle.mainBundle.bundleURL URLByAppendingPathComponent:
++            @"Contents/Library/SystemExtensions/com.obsproject.obs-studio.mac-camera-extension.systemextension"];
++        if ([NSFileManager.defaultManager fileExistsAtPath:extension.path]) {
++            vcam->extensionDelegate = [[SystemExtensionActivationDelegate alloc] initWithVcam:vcam];
++            install_cmio_system_extension(vcam);
++        } else {
++            blog(LOG_INFO, "Using the system-published OBS Virtual Camera when available.");
++        }
+     } else {
+         vcam->machServer = [[OBSDALMachServer alloc] init];
+     }
+@@ -289,7 +329,7 @@ static bool virtualcam_output_start(void *data)
+     dal_plugin_status dal_status = check_dal_plugin();
+ 
+     if (cmio_extension_supported()) {
+-        if (dal_status != OBSDalPluginNotInstalled) {
++        if (vcam->extensionDelegate && dal_status != OBSDalPluginNotInstalled) {
+             if (!uninstall_dal_plugin()) {
+                 obs_output_set_last_error(vcam->output, obs_module_text("Error.DAL.NotUninstalled"));
+                 return false;
+@@ -298,7 +338,7 @@ static bool virtualcam_output_start(void *data)
+ 
+         SystemExtensionActivationDelegate *delegate = vcam->extensionDelegate;
+ 
+-        if (!delegate.installed) {
++        if (delegate && !delegate.installed) {
+             if (delegate.lastErrorMessage) {
+                 obs_output_set_last_error(
+                     vcam->output,
+@@ -316,6 +356,11 @@ static bool virtualcam_output_start(void *data)
+ 
+             return false;
+         }
++        vcam->deviceID = find_published_obs_camera();
++        if (vcam->deviceID == kCMIODeviceUnknown) {
++            obs_output_set_last_error(vcam->output, obs_module_text("Error.SystemExtension.CameraUnavailable"));
++            return false;
++        }
+     } else {
+         bool success = false;
+         if (dal_status == OBSDalPluginNotInstalled) {
+@@ -373,50 +418,9 @@ static bool virtualcam_output_start(void *data)
+         UInt32 size;
+         UInt32 used;
+ 
+-        CMIOObjectPropertyAddress address {.mSelector = kCMIOHardwarePropertyDevices,
++        CMIOObjectPropertyAddress address {.mSelector = kCMIODevicePropertyStreams,
+                                            .mScope = kCMIOObjectPropertyScopeGlobal,
+                                            .mElement = kCMIOObjectPropertyElementMain};
+-        CMIOObjectGetPropertyDataSize(kCMIOObjectSystemObject, &address, 0, NULL, &size);
+-        NSMutableData *cmioDevices = [NSMutableData dataWithLength:size];
+-        void *device_data = [cmioDevices mutableBytes];
+-        CMIOObjectGetPropertyData(kCMIOObjectSystemObject, &address, 0, NULL, size, &used, device_data);
+-
+-        vcam->deviceID = 0;
+-        NSString *OBSVirtualCamUUIDString = [[NSBundle bundleWithIdentifier:@"com.obsproject.mac-virtualcam"]
+-            objectForInfoDictionaryKey:@"OBSCameraDeviceUUID"];
+-        CFUUIDRef OBSVirtualCamUUID =
+-            CFUUIDCreateFromString(kCFAllocatorDefault, (CFStringRef) OBSVirtualCamUUIDString);
+-
+-        size_t num_elements = size / sizeof(CMIOObjectID);
+-        for (size_t i = 0; i < num_elements; i++) {
+-            CMIOObjectID cmioDevice;
+-            [cmioDevices getBytes:&cmioDevice range:NSMakeRange(i * sizeof(CMIOObjectID), sizeof(CMIOObjectID))];
+-
+-            address.mSelector = kCMIODevicePropertyDeviceUID;
+-            UInt32 device_name_size;
+-            CMIOObjectGetPropertyDataSize(cmioDevice, &address, 0, NULL, &device_name_size);
+-            CFStringRef uid;
+-            CMIOObjectGetPropertyData(cmioDevice, &address, 0, NULL, device_name_size, &used, &uid);
+-            CFUUIDRef deviceUUID = CFUUIDCreateFromString(kCFAllocatorDefault, uid);
+-
+-            if (CFEqual(OBSVirtualCamUUID, deviceUUID)) {
+-                vcam->deviceID = cmioDevice;
+-                CFRelease(uid);
+-                CFRelease(deviceUUID);
+-                break;
+-            } else {
+-                CFRelease(uid);
+-                CFRelease(deviceUUID);
+-            }
+-        }
+-        CFRelease(OBSVirtualCamUUID);
+-
+-        if (!vcam->deviceID) {
+-            obs_output_set_last_error(vcam->output, obs_module_text("Error.SystemExtension.CameraUnavailable"));
+-            return false;
+-        }
+-
+-        address.mSelector = kCMIODevicePropertyStreams;
+         CMIOObjectGetPropertyDataSize(vcam->deviceID, &address, 0, NULL, &size);
+         NSMutableData *streamIds = [NSMutableData dataWithLength:size];
+         void *stream_data = [streamIds mutableBytes];
+diff --git a/plugins/obs-outputs/mp4-mux-internal.h b/plugins/obs-outputs/mp4-mux-internal.h
+index 90162ef..f3da491 100644
+--- a/plugins/obs-outputs/mp4-mux-internal.h
++++ b/plugins/obs-outputs/mp4-mux-internal.h
+@@ -1,3 +1,4 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ /******************************************************************************
+     Copyright (C) 2024 by Dennis Sädtler <dennis@obsproject.com>
+ 
+@@ -133,6 +134,8 @@ struct mp4_mux {
+ 	enum mp4_mux_flags flags;
+ 
+ 	uint32_t fragments_written;
++	/* Final index built before releasing the encoders at a monitor pause. */
++	DARRAY(uint8_t) checkpoint_index;
+ 	/* PTS where next fragmentation should take place */
+ 	int64_t next_frag_pts;
+ 
+diff --git a/plugins/obs-outputs/mp4-mux.c b/plugins/obs-outputs/mp4-mux.c
+index 6b7987b..b9dff96 100644
+--- a/plugins/obs-outputs/mp4-mux.c
++++ b/plugins/obs-outputs/mp4-mux.c
+@@ -1,3 +1,4 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ /******************************************************************************
+     Copyright (C) 2024 by Dennis Sädtler <dennis@obsproject.com>
+ 
+@@ -2240,7 +2241,7 @@ static size_t mp4_write_mfhd(struct mp4_mux *mux)
+ }
+ 
+ /// 8.8.7 Track Fragment Header Box
+-static size_t mp4_write_tfhd(struct mp4_mux *mux, struct mp4_track *track, size_t moof_start)
++static bool mp4_write_tfhd(struct mp4_mux *mux, struct mp4_track *track, size_t moof_start)
+ {
+ 	struct serializer *s = mux->serializer;
+ 	int64_t start = serializer_get_pos(s);
+@@ -2264,8 +2265,8 @@ static size_t mp4_write_tfhd(struct mp4_mux *mux, struct mp4_track *track, size_
+ 			uint32_t frag_duration = track->fragment_samples.array[idx].duration;
+ 			uint32_t frag_size = track->fragment_samples.array[idx].size;
+ 
+-			durations_match = frag_duration == duration;
+-			sizes_match = frag_size == sample_size;
++			durations_match &= frag_duration == duration;
++			sizes_match &= frag_size == sample_size;
+ 		}
+ 	}
+ 
+@@ -2298,7 +2299,8 @@ static size_t mp4_write_tfhd(struct mp4_mux *mux, struct mp4_track *track, size_
+ 		s_wb32(s, SAMPLE_FLAG_DEPENDS_NO);
+ 	}
+ 
+-	return write_box_size(s, start);
++	write_box_size(s, start);
++	return durations_match;
+ }
+ 
+ /// 8.8.12 Track fragment decode time
+@@ -2325,13 +2327,15 @@ static size_t mp4_write_tfdt(struct mp4_mux *mux, struct mp4_track *track)
+ 
+ /// 8.8.8 Track Fragment Run Box
+ static size_t mp4_write_trun(struct mp4_mux *mux, struct mp4_track *track, uint32_t moof_size,
+-			     uint64_t *samples_mdat_offset)
++			     uint64_t *samples_mdat_offset, bool uniform_duration)
+ {
+ 	struct serializer *s = mux->serializer;
+ 	int64_t start = serializer_get_pos(s);
+ 
+ 	uint32_t flags = DATA_OFFSET_PRESENT;
+ 
++	if (!uniform_duration)
++		flags |= SAMPLE_DURATION_PRESENT;
+ 	if (!track->sample_size)
+ 		flags |= SAMPLE_SIZE_PRESENT;
+ 
+@@ -2372,6 +2376,8 @@ static size_t mp4_write_trun(struct mp4_mux *mux, struct mp4_track *track, uint3
+ 	for (size_t idx = 0; idx < sample_count; idx++) {
+ 		struct fragment_sample *smp = &track->fragment_samples.array[idx];
+ 
++		if (!uniform_duration)
++			s_wb32(s, (uint32_t)util_mul_div64(smp->duration, track->timescale, track->timebase_den));
+ 		s_wb32(s, smp->size); // sample_size
+ 
+ 		if (track->type == TRACK_VIDEO) {
+@@ -2397,13 +2403,13 @@ static size_t mp4_write_traf(struct mp4_mux *mux, struct mp4_track *track, int64
+ 	write_box(s, 0, "traf");
+ 
+ 	// tfhd
+-	mp4_write_tfhd(mux, track, moof_start);
++	bool uniform_duration = mp4_write_tfhd(mux, track, moof_start);
+ 
+ 	// tfdt
+ 	mp4_write_tfdt(mux, track);
+ 
+ 	// trun
+-	mp4_write_trun(mux, track, moof_size, samples_mdat_offset);
++	mp4_write_trun(mux, track, moof_size, samples_mdat_offset, uniform_duration);
+ 
+ 	return write_box_size(s, start);
+ }
+@@ -2519,10 +2525,16 @@ static void process_packets(struct mp4_mux *mux, struct mp4_track *track, uint64
+ 			duration = (uint32_t)(next->dts - pkt->dts);
+ 		} else {
+ 			/* If this is the last packet, and we're doing a final flush: Reuse the previous duration */
+-			if (!track->fragment_samples.num)
+-				break; /* no previous sample */
+-
+-			duration = track->fragment_samples.array[track->fragment_samples.num - 1].duration;
++			if (track->fragment_samples.num)
++				duration = track->fragment_samples.array[track->fragment_samples.num - 1].duration;
++			else if (track->deltas.num)
++				duration = track->deltas.array[track->deltas.num - 1].delta;
++			else if (track->type == TRACK_VIDEO)
++				duration = track->timebase_num;
++			else if (track->type == TRACK_AUDIO && track->encoder)
++				duration = obs_encoder_get_frame_size(track->encoder);
++			else
++				break;
+ 		}
+ 
+ 		uint32_t sample_count = 1;
+@@ -2623,7 +2635,39 @@ static void write_packets(struct mp4_mux *mux, struct mp4_track *track)
+ 	da_clear(track->fragment_samples);
+ }
+ 
+-static void mp4_flush_fragment(struct mp4_mux *mux)
++/* Keep the next captured A/V segment aligned at the pause boundary despite
++ * video frames and AAC access units ending on different clocks. Only extend
++ * the final sample. Keep both the fragment and final MP4 index consistent. */
++static void extend_last_sample(struct mp4_track *track, uint64_t end)
++{
++	if (end <= track->duration || !track->fragment_samples.num)
++		return;
++	struct fragment_sample *last = &track->fragment_samples.array[track->fragment_samples.num - 1];
++	last->duration += (uint32_t)(end - track->duration);
++	track->duration = end;
++	struct sample_delta *run = &track->deltas.array[track->deltas.num - 1];
++	if (run->count > 1) {
++		run->count--;
++		run = da_push_back_new(track->deltas);
++		run->count = 1;
++	}
++	run->delta = last->duration;
++}
++
++static void align_checkpoint_tracks(struct mp4_mux *mux)
++{
++	/* Monitor recordings have exactly one H.264 track and one AAC track. */
++	struct mp4_track *video = &mux->tracks.array[0];
++	struct mp4_track *audio = &mux->tracks.array[1];
++	if (!video->samples || !audio->samples) return;
++	uint64_t audio_end = (uint64_t)((int64_t)audio->duration + audio->first_pts);
++	uint64_t video_ticks = util_mul_div64(audio_end, video->timebase_den, audio->timebase_den);
++	extend_last_sample(video, video_ticks);
++	uint64_t audio_ticks = util_mul_div64(video->duration, audio->timebase_den, video->timebase_den);
++	extend_last_sample(audio, (uint64_t)((int64_t)audio_ticks - audio->first_pts));
++}
++
++static void mp4_flush_fragment(struct mp4_mux *mux, bool checkpoint)
+ {
+ 	struct serializer *s = mux->serializer;
+ 
+@@ -2660,6 +2704,9 @@ static void mp4_flush_fragment(struct mp4_mux *mux)
+ 		process_packets(mux, track, &mdat_size);
+ 	}
+ 
++	if (checkpoint)
++		align_checkpoint_tracks(mux);
++
+ 	if (!mux->next_frag_pts && mux->chapter_track) {
+ 		// Create dummy chapter marker at the end so duration is correct
+ 		uint64_t duration = get_longest_track_duration(mux);
+@@ -2886,6 +2933,7 @@ void mp4_mux_destroy(struct mp4_mux *mux)
+ 	for (size_t i = 0; i < mux->tracks.num; i++)
+ 		free_track(&mux->tracks.array[i]);
+ 
++	da_free(mux->checkpoint_index);
+ 	free_track(mux->chapter_track);
+ 	bfree(mux->chapter_track);
+ 	da_free(mux->tracks);
+@@ -2918,7 +2966,7 @@ bool mp4_mux_submit_packet(struct mp4_mux *mux, struct encoder_packet *pkt)
+ 	/* If all tracks have caught up to the keyframe we want to fragment on,
+ 	 * flush the current fragment to disk. */
+ 	if (fragment_ready)
+-		mp4_flush_fragment(mux);
++		mp4_flush_fragment(mux, false);
+ 
+ 	if (type == OBS_ENCODER_AUDIO) {
+ 		obs_encoder_packet_ref(&parsed_packet, pkt);
+@@ -2964,44 +3012,45 @@ bool mp4_mux_add_chapter(struct mp4_mux *mux, int64_t dts_usec, const char *name
+ 	return true;
+ }
+ 
+-bool mp4_mux_finalise(struct mp4_mux *mux)
++static void build_final_index(struct mp4_mux *mux, struct array_output_data *index)
+ {
+-	struct serializer *s = mux->serializer;
+-
+-	/* Flush remaining audio/video samples as final fragment. */
+-	info("Flushing final fragment...");
++	struct serializer *file = mux->serializer;
++	struct serializer memory;
++	array_output_serializer_init(&memory, index);
++	mux->serializer = &memory;
++	mp4_write_moov(mux, false);
++	mux->serializer = file;
++}
+ 
+-	/* Set target PTS to zero to indicate that we want to flush all
+-	 * the remaining packets */
++bool mp4_mux_checkpoint(struct mp4_mux *mux)
++{
++	/* Stop has delivered packets up to its timestamp. Drain this partial GOP
++	 * before stopping encoders. The next capture starts with a fresh IDR. */
++	if (mux->tracks.num != 2 || mux->tracks.array[0].codec != CODEC_H264 || mux->tracks.array[1].codec != CODEC_AAC)
++		return false;
+ 	mux->next_frag_pts = 0;
+-	mp4_flush_fragment(mux);
+-
+-	info("Number of fragments: %u", mux->fragments_written);
+-
+-	if (mux->flags & MP4_SKIP_FINALISATION) {
+-		warn("Skipping finalization!");
+-		return true;
+-	}
++	mp4_flush_fragment(mux, true);
++	for (size_t i = 0; i < mux->tracks.num; i++) {
++		struct mp4_track *track = &mux->tracks.array[i];
++		if (!track->samples || track->packets.size)
++			return false;
++		track->last_pts_usec = 0;
++	}
++	/* The encoder configuration is still available here if Stop is clicked
++	 * while paused. Only sample metadata is cached, never a second video. */
++	struct array_output_data index;
++	build_final_index(mux, &index);
++	da_free(mux->checkpoint_index);
++	da_move(mux->checkpoint_index, index.bytes);
++	return true;
++}
+ 
++static bool write_final_index(struct mp4_mux *mux, const uint8_t *bytes, size_t size)
++{
++	struct serializer *s = mux->serializer;
+ 	int64_t data_end = serializer_get_pos(s);
+-
+-	/* ---------------------------------------- */
+-	/* Write full moov box                      */
+-
+-	/* Use array serializer for moov data as this will do a lot
+-	 * of seeks to write size values of variable-size boxes. */
+-	struct serializer fs;
+-	struct array_output_data ao;
+-	array_output_serializer_init(&fs, &ao);
+-
+-	mux->serializer = &fs;
+-
+-	mp4_write_moov(mux, false);
+-	s_write(s, ao.bytes.array, ao.bytes.num);
+-	info("Full moov size: %zu KiB", ao.bytes.num / 1024);
+-
+-	mux->serializer = s; // restore real serializer
+-	array_output_serializer_free(&ao);
++	if (data_end < 0 || s_write(s, bytes, size) != size)
++		return false;
+ 
+ 	/* ---------------------------------------- */
+ 	/* Overwrite file header (ftyp + free/moov) */
+@@ -3026,3 +3075,23 @@ bool mp4_mux_finalise(struct mp4_mux *mux)
+ 	info("Final mdat size: %zu KiB", data_size / 1024);
+ 	return true;
+ }
++
++bool mp4_mux_finish_checkpoint(struct mp4_mux *mux)
++{
++	return mux->checkpoint_index.num && write_final_index(mux, mux->checkpoint_index.array, mux->checkpoint_index.num);
++}
++
++bool mp4_mux_finalise(struct mp4_mux *mux)
++{
++	mux->next_frag_pts = 0;
++	mp4_flush_fragment(mux, false);
++	info("Number of fragments: %u", mux->fragments_written);
++	if (mux->flags & MP4_SKIP_FINALISATION)
++		return true;
++
++	struct array_output_data index;
++	build_final_index(mux, &index);
++	bool ok = write_final_index(mux, index.bytes.array, index.bytes.num);
++	array_output_serializer_free(&index);
++	return ok;
++}
+diff --git a/plugins/obs-outputs/mp4-mux.h b/plugins/obs-outputs/mp4-mux.h
+index bf77812..6ca0249 100644
+--- a/plugins/obs-outputs/mp4-mux.h
++++ b/plugins/obs-outputs/mp4-mux.h
+@@ -1,3 +1,4 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ /******************************************************************************
+     Copyright (C) 2024 by Dennis Sädtler <dennis@obsproject.com>
+ 
+@@ -45,4 +46,6 @@ struct mp4_mux *mp4_mux_create(obs_output_t *output, struct serializer *serializ
+ void mp4_mux_destroy(struct mp4_mux *mux);
+ bool mp4_mux_submit_packet(struct mp4_mux *mux, struct encoder_packet *pkt);
+ bool mp4_mux_add_chapter(struct mp4_mux *mux, int64_t dts_usec, const char *name);
++bool mp4_mux_checkpoint(struct mp4_mux *mux);
++bool mp4_mux_finish_checkpoint(struct mp4_mux *mux);
+ bool mp4_mux_finalise(struct mp4_mux *mux);
+diff --git a/plugins/obs-outputs/mp4-output.c b/plugins/obs-outputs/mp4-output.c
+index 1167faa..64caf55 100644
+--- a/plugins/obs-outputs/mp4-output.c
++++ b/plugins/obs-outputs/mp4-output.c
+@@ -1,3 +1,4 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ /******************************************************************************
+     Copyright (C) 2024 by Dennis Sädtler <dennis@obsproject.com>
+ 
+@@ -50,6 +51,10 @@ struct mp4_output {
+ 	size_t chunk_size;
+ 	struct serializer serializer;
+ 
++	bool allow_checkpoints;
++	bool checkpoint_on_stop;
++	bool resumed_capture;
++	bool suspended;
+ 	bool enable_bpm;
+ 	bool received_first_keyframe;
+ 
+@@ -121,10 +126,41 @@ static void mp4_clear_chapters(struct mp4_output *out)
+ 	out->chapter_ctr = 0;
+ }
+ 
++static bool finish_checkpoint(struct mp4_output *out)
++{
++	bool ok = mp4_mux_finish_checkpoint(out->muxer) && buffered_file_serializer_sync(&out->serializer);
++	buffered_file_serializer_free(&out->serializer);
++	mp4_mux_destroy(out->muxer);
++	out->muxer = NULL;
++	out->suspended = false;
++	return ok;
++}
++
++static void checkpoint_proc(void *data, calldata_t *cd)
++{
++	struct mp4_output *out = data;
++	pthread_mutex_lock(&out->mutex);
++	bool ok = out->allow_checkpoints && active(out) && !stopping(out) && !out->split_file_enabled && !out->enable_bpm && !out->chapter_ctr;
++	out->checkpoint_on_stop = ok;
++	pthread_mutex_unlock(&out->mutex);
++	calldata_set_bool(cd, "ok", ok);
++}
++
++static void finish_checkpoint_proc(void *data, calldata_t *cd)
++{
++	struct mp4_output *out = data;
++	pthread_mutex_lock(&out->mutex);
++	bool ok = out->suspended && finish_checkpoint(out);
++	pthread_mutex_unlock(&out->mutex);
++	calldata_set_bool(cd, "ok", ok);
++}
++
+ static void mp4_output_destroy(void *data)
+ {
+ 	struct mp4_output *out = data;
+ 
++	if (out->suspended)
++		finish_checkpoint(out);
+ 	pthread_mutex_destroy(&out->mutex);
+ 	mp4_clear_chapters(out);
+ 	deque_free(&out->chapters);
+@@ -215,6 +251,8 @@ static void *mp4_output_create_internal(obs_data_t *settings, obs_output_t *outp
+ 	signal_handler_add(sh, "void file_changed(string next_file)");
+ 
+ 	proc_handler_t *ph = obs_output_get_proc_handler(output);
++	proc_handler_add(ph, "void checkpoint_on_stop(out bool ok)", checkpoint_proc, out);
++	proc_handler_add(ph, "void finish_checkpoint(out bool ok)", finish_checkpoint_proc, out);
+ 	proc_handler_add(ph, "void split_file(out bool split_file_enabled)", split_file_proc, out);
+ 	proc_handler_add(ph, "void add_chapter(string chapter_name)", mp4_add_chapter_proc, out);
+ 
+@@ -286,7 +324,21 @@ static bool mp4_output_start(void *data)
+ 
+ 	os_atomic_set_bool(&out->stopping, false);
+ 
++	if (out->suspended) {
++		/* Reuse the open file and cumulative MP4 sample tables. Each new
++		 * encoder run starts at timestamp zero, independently per track. */
++		out->suspended = false;
++		out->resumed_capture = true;
++		out->received_first_keyframe = false;
++		obs_output_add_packet_callback(out->output, mp4_pkt_callback, out);
++		os_atomic_set_bool(&out->active, true);
++		obs_output_begin_data_capture(out->output, 0);
++		return true;
++	}
++
+ 	obs_data_t *settings = obs_output_get_settings(out->output);
++	out->allow_checkpoints = obs_data_get_bool(settings, "monitor_pause_checkpoints");
++	out->resumed_capture = false;
+ 	out->max_time = obs_data_get_int(settings, "max_time_sec") * 1000000LL;
+ 	out->max_size = obs_data_get_int(settings, "max_size_mb") * 1024 * 1024;
+ 	out->split_file_enabled = obs_data_get_bool(settings, "split_file");
+@@ -454,11 +506,24 @@ static bool change_file(struct mp4_output *out, struct encoder_packet *pkt)
+ 	return true;
+ }
+ 
++static void mp4_output_actual_stop(struct mp4_output *out, int code);
++
+ static void mp4_output_stop(void *data, uint64_t ts)
+ {
+ 	struct mp4_output *out = data;
+ 	out->stop_ts = ts / 1000;
+ 	os_atomic_set_bool(&out->stopping, true);
++	if (ts || !out->allow_checkpoints) return;
++
++	/* A group can fail before every encoder starts. With no incoming packets a
++	 * forced stop must close the monitor file here instead of waiting for a packet. */
++	obs_output_remove_packet_callback(out->output, mp4_pkt_callback, out);
++	pthread_mutex_lock(&out->mutex);
++	if (active(out)) {
++		obs_output_set_last_error(out->output, "Monitor capture stopped delivering packets.");
++		mp4_output_actual_stop(out, OBS_OUTPUT_ERROR);
++	}
++	pthread_mutex_unlock(&out->mutex);
+ }
+ 
+ static void mp4_mux_destroy_task(void *ptr)
+@@ -470,11 +535,25 @@ static void mp4_mux_destroy_task(void *ptr)
+ static void mp4_output_actual_stop(struct mp4_output *out, int code)
+ {
+ 	os_atomic_set_bool(&out->active, false);
+-	obs_output_remove_packet_callback(out->output, mp4_pkt_callback, NULL);
++	obs_output_remove_packet_callback(out->output, mp4_pkt_callback, out);
+ 
+ 	uint64_t start_time = os_gettime_ns();
+ 
+-	mp4_mux_finalise(out->muxer);
++	if (out->checkpoint_on_stop) {
++		out->checkpoint_on_stop = false;
++		if (!code && mp4_mux_checkpoint(out->muxer) && buffered_file_serializer_sync(&out->serializer)) {
++			out->suspended = true;
++			obs_output_end_data_capture(out->output);
++			return;
++		}
++		if (!code) {
++			obs_output_set_last_error(out->output, "Could not sync the paused recording to the drive.");
++			code = OBS_OUTPUT_ERROR;
++		}
++	}
++
++	if (!out->allow_checkpoints || out->cur_size || out->resumed_capture)
++		mp4_mux_finalise(out->muxer);
+ 
+ 	if (out->enable_bpm) {
+ 		obs_output_remove_packet_callback(out->output, bpm_inject, NULL);
+@@ -536,6 +615,12 @@ static void mp4_output_packet(void *data, struct encoder_packet *packet)
+ 		}
+ 	}
+ 
++	/* FFmpeg AAC emits negative-PTS priming at every encoder start. The MP4
++	 * edit list handles the first start only. Later runs start on the
++	 * existing audio timeline, so omit their encoder pre-roll. */
++	if (out->resumed_capture && packet->type == OBS_ENCODER_AUDIO && packet->pts < 0)
++		goto unlock;
++
+ 	/* Correct start time for b-frames */
+ 	if (!out->received_first_keyframe && packet->type == OBS_ENCODER_VIDEO && packet->track_idx == 0 &&
+ 	    packet->keyframe) {

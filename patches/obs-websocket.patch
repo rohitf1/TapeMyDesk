@@ -1,0 +1,207 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 70f1a29..2b11e5d 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1,3 +1,4 @@
++# Modified by the TapeMyDesk project, 2026-12-06.
+ cmake_minimum_required(VERSION 3.28...3.30)
+ 
+ set(obs-websocket_VERSION 5.7.6)
+@@ -34,6 +35,8 @@ add_library(OBS::websocket ALIAS obs-websocket)
+ target_sources(
+   obs-websocket
+   PRIVATE # cmake-format: sortable
++          src/StudioDialogs.cpp
++          src/StudioControl.cpp
+           src/Config.cpp
+           src/Config.h
+           src/forms/ConnectInfo.cpp
+@@ -167,6 +170,12 @@ target_link_libraries(
+           Asio::Asio
+           qrcodegencpp::qrcodegencpp)
+ 
++if(APPLE)
++  target_sources(obs-websocket PRIVATE src/MonitorControls.mm src/MonitorHiDPI.mm src/MonitorScreenshot.mm src/MonitorRecordingStorage.mm src/MonitorRecorder.cpp)
++  set_source_files_properties(src/MonitorControls.mm src/MonitorHiDPI.mm src/MonitorScreenshot.mm src/MonitorRecordingStorage.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
++  target_link_libraries(obs-websocket PRIVATE "-framework AppKit" "-framework ScreenCaptureKit" "-framework ImageIO" "-framework AVFoundation" "-framework QuartzCore" "-framework CoreGraphics")
++endif()
++
+ target_link_options(obs-websocket PRIVATE $<$<PLATFORM_ID:Windows>:/IGNORE:4099>)
+ 
+ set_target_properties_obs(
+diff --git a/src/Config.cpp b/src/Config.cpp
+index 34b3a18..bd2316e 100644
+--- a/src/Config.cpp
++++ b/src/Config.cpp
+@@ -1,3 +1,4 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ /*
+ obs-websocket
+ Copyright (C) 2016-2021 Stephane Lepin <stephane.lepin@gmail.com>
+@@ -60,6 +61,8 @@ void Config::Load(json config)
+ 		config = json::object();
+ 	}
+ 
++	if (config.contains("server_loopback_only") && config["server_loopback_only"].is_boolean())
++		LoopbackOnly = config["server_loopback_only"];
+ 	if (config.contains(PARAM_FIRSTLOAD) && config[PARAM_FIRSTLOAD].is_boolean())
+ 		FirstLoad = config[PARAM_FIRSTLOAD];
+ 	if (config.contains(PARAM_ENABLED) && config[PARAM_ENABLED].is_boolean())
+@@ -135,6 +138,7 @@ void Config::Save()
+ 	std::string configFilePath = Utils::Obs::StringHelper::GetModuleConfigPath(CONFIG_FILE_NAME);
+ 	Utils::Json::GetJsonFileContent(configFilePath, config); // Fetch the existing config, which may not exist
+ 
++	config["server_loopback_only"] = LoopbackOnly.load();
+ 	config[PARAM_FIRSTLOAD] = FirstLoad.load();
+ 	config[PARAM_ENABLED] = ServerEnabled.load();
+ 	if (!PortOverridden)
+diff --git a/src/Config.h b/src/Config.h
+index f0b52bd..9757c12 100644
+--- a/src/Config.h
++++ b/src/Config.h
+@@ -1,3 +1,4 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ /*
+ obs-websocket
+ Copyright (C) 2016-2021 Stephane Lepin <stephane.lepin@gmail.com>
+@@ -34,8 +35,9 @@ struct Config {
+ 	std::atomic<bool> PasswordOverridden = false;
+ 
+ 	std::atomic<bool> FirstLoad = true;
+-	std::atomic<bool> ServerEnabled = false;
+-	std::atomic<uint16_t> ServerPort = 4455;
++	std::atomic<bool> ServerEnabled = true;
++	std::atomic<uint16_t> ServerPort = 4456;
++	std::atomic<bool> LoopbackOnly = true;
+ 	std::atomic<bool> Ipv4Only = false;
+ 	std::atomic<bool> DebugEnabled = false;
+ 	std::atomic<bool> AlertsEnabled = false;
+diff --git a/src/obs-websocket.cpp b/src/obs-websocket.cpp
+index 6743a9d..14d8193 100644
+--- a/src/obs-websocket.cpp
++++ b/src/obs-websocket.cpp
+@@ -1,3 +1,4 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ /*
+ obs-websocket
+ Copyright (C) 2016-2021 Stephane Lepin <stephane.lepin@gmail.com>
+@@ -24,6 +25,10 @@ with this program. If not, see <https://www.gnu.org/licenses/>
+ 
+ #include "obs-websocket.h"
+ #include "Config.h"
++#ifdef __APPLE__
++#include "MonitorControls.hpp"
++#endif
++#include "StudioControl.h"
+ #include "WebSocketApi.h"
+ #include "websocketserver/WebSocketServer.h"
+ #include "eventhandler/EventHandler.h"
+@@ -124,6 +129,11 @@ void obs_module_post_load(void)
+ 		return;
+ 	}
+ 
++#ifdef __APPLE__
++	InstallMonitorControls();
++#endif
++	RegisterStudioControl();
++
+ 	// Server will accept clients, but requests and events will not be served until FINISHED_LOADING occurs
+ 	if (_config->ServerEnabled) {
+ 		blog(LOG_INFO, "[obs_module_post_load] WebSocket server is enabled, starting...");
+@@ -133,6 +143,9 @@ void obs_module_post_load(void)
+ 
+ void obs_module_unload(void)
+ {
++#ifdef __APPLE__
++	RemoveMonitorControls();
++#endif
+ 	blog(LOG_INFO, "[obs_module_unload] Shutting down...");
+ 
+ 	// Shutdown the WebSocket server if it is running
+diff --git a/src/requesthandler/RequestHandler_Outputs.cpp b/src/requesthandler/RequestHandler_Outputs.cpp
+index 760af7f..f52a58e 100644
+--- a/src/requesthandler/RequestHandler_Outputs.cpp
++++ b/src/requesthandler/RequestHandler_Outputs.cpp
+@@ -1,3 +1,4 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ /*
+ obs-websocket
+ Copyright (C) 2016-2021 Stephane Lepin <stephane.lepin@gmail.com>
+@@ -288,7 +289,10 @@ RequestResult RequestHandler::GetLastReplayBufferReplay(const Request &)
+ RequestResult RequestHandler::GetOutputList(const Request &)
+ {
+ 	json responseData;
+-	responseData["outputs"] = Utils::Obs::ArrayHelper::GetOutputList();
++	obs_queue_task(OBS_TASK_UI, [](void *data) {
++		auto &response = *static_cast<json *>(data);
++		response["outputs"] = Utils::Obs::ArrayHelper::GetOutputList();
++	}, &responseData, true);
+ 	return RequestResult::Success(responseData);
+ }
+ 
+diff --git a/src/utils/Obs_ArrayHelper.cpp b/src/utils/Obs_ArrayHelper.cpp
+index d7d7f6f..1f92bea 100644
+--- a/src/utils/Obs_ArrayHelper.cpp
++++ b/src/utils/Obs_ArrayHelper.cpp
+@@ -1,3 +1,4 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ /*
+ obs-websocket
+ Copyright (C) 2016-2021 Stephane Lepin <stephane.lepin@gmail.com>
+@@ -267,14 +268,17 @@ std::vector<json> Utils::Obs::ArrayHelper::GetListPropertyItems(obs_property_t *
+ 
+ 	for (size_t i = 0; i < itemCount; i++) {
+ 		json itemData;
+-		itemData["itemName"] = obs_property_list_item_name(property, i);
++		const char *name = obs_property_list_item_name(property, i);
++		itemData["itemName"] = name ? name : "";
+ 		itemData["itemEnabled"] = !obs_property_list_item_disabled(property, i);
+ 		if (itemFormat == OBS_COMBO_FORMAT_INT) {
+ 			itemData["itemValue"] = obs_property_list_item_int(property, i);
+ 		} else if (itemFormat == OBS_COMBO_FORMAT_FLOAT) {
+ 			itemData["itemValue"] = obs_property_list_item_float(property, i);
+ 		} else if (itemFormat == OBS_COMBO_FORMAT_STRING) {
+-			itemData["itemValue"] = obs_property_list_item_string(property, i);
++			// A source can use a null string for its blank selection.
++			const char *value = obs_property_list_item_string(property, i);
++			itemData["itemValue"] = value ? value : "";
+ 		} else {
+ 			itemData["itemValue"] = nullptr;
+ 		}
+@@ -373,9 +377,12 @@ std::vector<json> Utils::Obs::ArrayHelper::GetOutputList()
+ 		json outputJson;
+ 		outputJson["outputName"] = obs_output_get_name(output);
+ 		outputJson["outputKind"] = obs_output_get_id(output);
+-		outputJson["outputWidth"] = obs_output_get_width(output);
+-		outputJson["outputHeight"] = obs_output_get_height(output);
+-		outputJson["outputActive"] = obs_output_active(output);
++		const bool active = obs_output_active(output);
++		// Idle outputs may still reference a video mix that was replaced by a settings change.
++		const bool hasActiveVideo = active && (rawFlags & OBS_OUTPUT_VIDEO);
++		outputJson["outputWidth"] = hasActiveVideo ? obs_output_get_width(output) : 0;
++		outputJson["outputHeight"] = hasActiveVideo ? obs_output_get_height(output) : 0;
++		outputJson["outputActive"] = active;
+ 		outputJson["outputFlags"] = flags;
+ 
+ 		outputs->push_back(outputJson);
+diff --git a/src/websocketserver/WebSocketServer.cpp b/src/websocketserver/WebSocketServer.cpp
+index 42a0b28..25985a0 100644
+--- a/src/websocketserver/WebSocketServer.cpp
++++ b/src/websocketserver/WebSocketServer.cpp
+@@ -1,3 +1,4 @@
++/* Modified by the TapeMyDesk project, 2026-12-06. */
+ /*
+ obs-websocket
+ Copyright (C) 2016-2021 Stephane Lepin <stephane.lepin@gmail.com>
+@@ -100,7 +101,10 @@ void WebSocketServer::Start()
+ 	_server.reset();
+ 
+ 	websocketpp::lib::error_code errorCode;
+-	if (conf->Ipv4Only) {
++	if (conf->LoopbackOnly) {
++		using namespace websocketpp::lib::asio::ip;
++		_server.listen(tcp::endpoint(address_v4::loopback(), conf->ServerPort.load()), errorCode);
++	} else if (conf->Ipv4Only) {
+ 		blog(LOG_INFO, "[WebSocketServer::Start] Locked to IPv4 bindings");
+ 		_server.listen(websocketpp::lib::asio::ip::tcp::v4(), conf->ServerPort, errorCode);
+ 	} else {
